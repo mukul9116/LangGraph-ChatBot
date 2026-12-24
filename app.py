@@ -1,5 +1,5 @@
 import streamlit as st
-from backend import chatbot 
+from backend import chatbot, retrive_all_threads
 from langchain_core.messages import HumanMessage
 import uuid 
 
@@ -22,6 +22,20 @@ def load_conversation(thread_id):
     state = chatbot.get_state(config={'configurable': {'thread_id': thread_id}})
     return state.values.get('messages', [])
 
+def get_thread_title(thread_id):
+    for message in load_conversation(thread_id):
+
+        if(isinstance(message, HumanMessage)):
+
+            title = " ".join(message.content.split())
+
+            return title[:30] + "..." if len(title) > 30 else title
+
+    if (thread_id == st.session_state['thread_id']):
+        return "Current Chat"
+    
+    return "Empty Chat"
+
 
 # session setup
 if 'message_history' not in st.session_state:
@@ -31,9 +45,10 @@ if 'thread_id' not in st.session_state:
     st.session_state['thread_id'] = generate_thread_id()
 
 if 'chat_threads' not in st.session_state:
-    st.session_state['chat_threads'] = []
+    st.session_state['chat_threads'] = retrive_all_threads()
 
 add_thread(st.session_state['thread_id'])
+
 
 # side bar UI
 st.sidebar.title("LangGraph ChatBot")
@@ -44,9 +59,9 @@ if st.sidebar.button("New Chat"):
 st.sidebar.header("My Conversations")
 
 
-for thread_id in st.session_state['chat_threads']:
+for thread_id in st.session_state['chat_threads'][::-1]:
 
-    if st.sidebar.button(str(thread_id)):
+    if st.sidebar.button(get_thread_title(thread_id), key = str(thread_id)):
 
         st.session_state['thread_id'] = thread_id
         messages = load_conversation(thread_id)
@@ -62,6 +77,7 @@ for thread_id in st.session_state['chat_threads']:
             temp_messages.append({'role':role, 'content':message.content})
 
         st.session_state['message_history'] = temp_messages
+        st.rerun()
 
 
 #loading the conversation history
@@ -94,4 +110,5 @@ if(user_input):
             )
         )
 
-    st.session_state['message_history'].append({'role':'ai', 'content':user_input})
+    st.session_state['message_history'].append({'role':'ai', 'content':ai_message})
+    st.rerun()
