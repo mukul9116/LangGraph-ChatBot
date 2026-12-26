@@ -1,11 +1,11 @@
 import streamlit as st
 from backend import chatbot, retrive_all_threads
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import HumanMessage, AIMessage, AIMessageChunk
 import uuid 
 
 # utitlity functions 
 def generate_thread_id():
-    thread_id = uuid.uuid4()
+    thread_id = str(uuid.uuid4())
     return thread_id
 
 def reset_chat():
@@ -27,7 +27,7 @@ def get_thread_title(thread_id):
 
         if(isinstance(message, HumanMessage)):
 
-            title = " ".join(message.content.split())
+            title = " ".join(message.text.split())
 
             return title[:30] + "..." if len(title) > 30 else title
 
@@ -69,12 +69,10 @@ for thread_id in st.session_state['chat_threads'][::-1]:
         temp_messages = []
 
         for message in messages:
-            if(isinstance(message, HumanMessage)):
-                role = 'user'
-            else:
-                role = 'ai'
-
-            temp_messages.append({'role':role, 'content':message.content})
+            if isinstance(message, HumanMessage):
+                temp_messages.append({'role': 'user', 'content': str(message.text)})
+            elif isinstance(message, AIMessage) and message.text:
+                temp_messages.append({'role': 'ai', 'content': str(message.text)})
 
         st.session_state['message_history'] = temp_messages
         st.rerun()
@@ -98,17 +96,24 @@ if(user_input):
         st.text(user_input)
 
 
-    CONFIG = {'configurable':{'thread_id':st.session_state['thread_id']}}
+    CONFIG = {
+        'configurable':{'thread_id':st.session_state['thread_id']},
+        'metadata':{'thread_id':st.session_state['thread_id']},
+        'run_name':'chat_turn'
+    }
     
-    with st.chat_message('ai'):
+    def stream_answer():
+        for chunk, metadata in chatbot.stream(
+            {'messages': [HumanMessage(content=user_input)]},
+            config=CONFIG,
+            stream_mode='messages'
+        ):
+    
+            if isinstance(chunk, AIMessageChunk) and chunk.text:
+                yield str(chunk.text)
 
-        ai_message = st.write_stream(    
-            message_chunk.content for message_chunk, metadata in chatbot.stream(
-                {'messages':[HumanMessage(content = user_input)]},
-                config = CONFIG,
-                stream_mode='messages'
-            )
-        )
+    with st.chat_message('ai'):
+        ai_message = st.write_stream(stream_answer())
 
     st.session_state['message_history'].append({'role':'ai', 'content':ai_message})
     st.rerun()
