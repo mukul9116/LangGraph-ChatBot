@@ -1,6 +1,6 @@
 import streamlit as st
 from backend import chatbot, retrive_all_threads
-from langchain_core.messages import HumanMessage, AIMessage, AIMessageChunk
+from langchain_core.messages import HumanMessage, AIMessage, AIMessageChunk, ToolMessage
 import uuid 
 
 # utitlity functions 
@@ -71,6 +71,7 @@ for thread_id in st.session_state['chat_threads'][::-1]:
         for message in messages:
             if isinstance(message, HumanMessage):
                 temp_messages.append({'role': 'user', 'content': str(message.text)})
+            
             elif isinstance(message, AIMessage) and message.text:
                 temp_messages.append({'role': 'ai', 'content': str(message.text)})
 
@@ -101,19 +102,34 @@ if(user_input):
         'metadata':{'thread_id':st.session_state['thread_id']},
         'run_name':'chat_turn'
     }
-    
-    def stream_answer():
-        for chunk, metadata in chatbot.stream(
-            {'messages': [HumanMessage(content=user_input)]},
-            config=CONFIG,
-            stream_mode='messages'
-        ):
-    
-            if isinstance(chunk, AIMessageChunk) and chunk.text:
-                yield str(chunk.text)
 
+    # tool using UI
     with st.chat_message('ai'):
+        status_holder = {'box':None}
+
+        def stream_answer():
+            for chunk, metadata in chatbot.stream(
+                {'messages': [HumanMessage(content=user_input)]},
+                config=CONFIG,
+                stream_mode='messages'
+            ):
+
+                if isinstance(chunk, ToolMessage):
+                    tool_name = getattr(chunk, 'name', 'tool')
+
+                    if(status_holder['box'] is None):
+                        status_holder['box'] = st.status(f'🔧using `{tool_name}` ...', expanded = True)
+
+                    else:
+                        status_holder['box'].update(label = f'🔧using `{tool_name}` ...', state = 'running', expanded = True)
+    
+                if isinstance(chunk, AIMessageChunk) and chunk.text:
+                    yield str(chunk.text)
+
         ai_message = st.write_stream(stream_answer())
+
+        if(status_holder['box'] is not None):
+            status_holder['box'].update(label = "✅ Tool Finished", state = 'complete', expanded = True)
 
     st.session_state['message_history'].append({'role':'ai', 'content':ai_message})
     st.rerun()

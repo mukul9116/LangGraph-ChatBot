@@ -38,9 +38,13 @@ def news_search(query: str) -> list | str:
 def get_stock_price(symbol: str) -> dict:
     '''Fetch the latest stock price for a ticker symbol, e.g. 'AAPL' or 'TSLA'.'''
     try:
-        url = 'https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol={symbol}&apikey=CNXHPA82M7M819PL'
+        url = 'https://www.alphavantage.co/query'
 
-        response = requests.get(url, timeout=10)
+        response = requests.get(url, params={
+                                                'function': 'GLOBAL_QUOTE',
+                                                'symbol': symbol,
+                                                'apikey': os.getenv('ALPHAVANTAGE_API_KEY'),
+                                            }, timeout=10)
 
         return response.json()
     
