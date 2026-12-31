@@ -62,6 +62,9 @@ def ingest_pdf(file_bytes:bytes, thread_id:str, filename:Optional[str] = None) -
         splitter = RecursiveCharacterTextSplitter(chunk_size = 1000, chunk_overlap = 200, separators = ['\n\n', '\n', ' ', ''])
         chunks = splitter.split_documents(docs)
 
+        if not chunks:
+            raise ValueError('No readable text found. This PDF may be scanned.')
+
         vector_store = FAISS.from_documents(chunks, embeddings)
         retriever = vector_store.as_retriever(search_type = 'similarity', search_kwargs = {'k':4})
 
@@ -119,6 +122,7 @@ def get_stock_price(symbol: str) -> dict:
         return {'error': f'Stock request failed: {type(e).__name__}'}
 
 
+@tool
 def rag_tool(query:str, config:RunnableConfig) -> dict:
     '''retrieve relevant information from the uploaded pdf for this chat thread 
     always include the thread_id when calling this tool'''
@@ -238,3 +242,12 @@ def thread_has_document(thread_id:str) -> bool:
 
 def thread_document_metadata(thread_id:str) -> dict:
     return THREAD_METADATA.get(str(thread_id), {})
+
+
+def delete_thread(thread_id: str) -> None:
+    thread_id = str(thread_id)
+
+    checkpointer.delete_thread(thread_id)    
+
+    THREAD_RETRIEVERS.pop(thread_id, None)  
+    THREAD_METADATA.pop(thread_id, None)    
